@@ -441,7 +441,9 @@ body {
   flex: none;
   width: 94%;
   margin: 0 3% -12.8%;
-  aspect-ratio: auto;
+  aspect-ratio: 536 / 578;
+  display: flex;
+  align-items: flex-end;
   min-height: 0;
   border: 0;
   background: none;
@@ -503,6 +505,20 @@ body {
   margin: 2px 0 16px
 }
 
+/* Nama kandidat bisa 1 atau 2 baris. Di tampilan banyak kolom, sediakan tinggi 2 baris
+   supaya garis pemisah di bawah nama sejajar antar kartu. Di tampilan 1 kolom (HP) tidak perlu. */
+@media (min-width: 861px) {
+  #kandidat .kandidat-grid:has(.kandidat-card:nth-child(3):last-child) .kandidat-name {
+    min-height: 2.5em
+  }
+}
+
+@media (min-width: 1101px) {
+  #kandidat .kandidat-grid:has(.kandidat-card:nth-child(4):last-child) .kandidat-name {
+    min-height: 2.5em
+  }
+}
+
 #kandidat .kandidat-section {
   padding-top: 14px;
   margin-top: 14px;
@@ -517,14 +533,16 @@ body {
 
 #kandidat .kandidat-section p {
   color: #4a4440;
-  font-size: 14px
+  font-size: 14px;
+  text-align: justify
 }
 
 #kandidat .kandidat-section ul {
   margin: 0;
   padding-left: 18px;
   color: #4a4440;
-  font-size: 14px
+  font-size: 14px;
+  text-align: justify
 }
 
 #kandidat .kandidat-section li {

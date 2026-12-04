@@ -242,12 +242,58 @@ async function loadKandidat() {
 
   el.kandidatGrid.innerHTML = kandidatList.map(kandidatCardHtml).join("");
   updateVoteState();
+  sejajarkanKartu();
+  // Hitung ulang setelah font selesai dimuat, karena lebar teks (dan jumlah barisnya) bisa berubah.
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(sejajarkanKartu);
 
   if (!kandidatAnimated) {
     kandidatAnimated = true;
     animateOnScroll(el.kandidatGrid.querySelectorAll(".kandidat-card"), el.kandidatGrid);
   }
 }
+
+// Meratakan tinggi nama, Visi, Misi, dan Catatan antar kartu yang berada di baris yang sama,
+// supaya garis pemisah di setiap kartu sejajar walau panjang teksnya berbeda-beda.
+// Di tampilan 1 kolom (HP) tiap kartu berdiri sendiri, jadi tidak ada yang diratakan.
+function sejajarkanKartu() {
+  const cards = [...el.kandidatGrid.querySelectorAll(".kandidat-card")];
+  if (cards.length < 2) return;
+
+  const blok = (card) => [card.querySelector(".kandidat-name"), ...card.querySelectorAll(".kandidat-section")];
+
+  // Kosongkan dulu hasil perataan sebelumnya agar tinggi alami teks bisa diukur ulang.
+  cards.forEach((card) =>
+    blok(card).forEach((n) => {
+      if (n) n.style.minHeight = "";
+    })
+  );
+
+  // Kelompokkan kartu per baris grid (kartu sebaris punya posisi atas yang sama).
+  const baris = new Map();
+  cards.forEach((card) => {
+    const y = card.offsetTop;
+    if (!baris.has(y)) baris.set(y, []);
+    baris.get(y).push(card);
+  });
+
+  baris.forEach((anggota) => {
+    if (anggota.length < 2) return;
+    const jumlah = Math.max(...anggota.map((c) => blok(c).length));
+    for (let i = 0; i < jumlah; i++) {
+      const tinggi = Math.max(...anggota.map((c) => (blok(c)[i] ? blok(c)[i].offsetHeight : 0)));
+      anggota.forEach((c) => {
+        const n = blok(c)[i];
+        if (n) n.style.minHeight = tinggi + "px";
+      });
+    }
+  });
+}
+
+let sejajarTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(sejajarTimer);
+  sejajarTimer = setTimeout(sejajarkanKartu, 120);
+});
 
 function fotoUrl(path) {
   return sb.storage.from("foto-kandidat").getPublicUrl(path).data.publicUrl;
