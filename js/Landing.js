@@ -199,7 +199,7 @@ function updateVoteState() {
     btn.disabled = voted || !sessionOpen;
     if (voted) btn.textContent = "Hak suara sudah digunakan";
     else if (!sessionOpen) btn.textContent = sesi.button;
-    else btn.textContent = `Pilih Paslon ${formatNomor(btn.dataset.nomor)}`;
+    else btn.textContent = `Pilih Kandidat ${formatNomor(btn.dataset.nomor)}`;
   });
 }
 
@@ -344,7 +344,7 @@ function kandidatCardHtml(k) {
 
         <div class="card-actions">
           <button type="button" class="btn-vote" data-id="${k.id}" data-nomor="${k.nomor_paslon}">
-            Pilih Paslon ${nomor}
+            Pilih Kandidat ${nomor}
           </button>
         </div>
       </div>
@@ -663,7 +663,7 @@ async function loadHasil() {
         <article class="hasil-card ${unggul ? "unggul" : ""}">
           <div class="hasil-nomor">${formatNomor(nomor)}</div>
           <div class="hasil-info">
-            <p class="hasil-nama">${k ? escapeHtml(k.nama_ketua) : "Paslon " + formatNomor(nomor)}</p>
+            <p class="hasil-nama">${k ? escapeHtml(k.nama_ketua) : "Kandidat " + formatNomor(nomor)}</p>
             <div class="hasil-bar" aria-hidden="true"><span style="width:${persen.toFixed(1)}%"></span></div>
             <p class="hasil-angka"><strong>${jumlah}</strong> suara &middot; ${persen.toFixed(1)}%${unggul ? " &middot; suara terbanyak" : ""}</p>
           </div>
