@@ -101,7 +101,7 @@ function formatNomor(n) {
 }
 
 function labelPaslon(item) {
-  return `Paslon ${formatNomor(item.nomor)}`;
+  return `Kandidat ${formatNomor(item.nomor)}`;
 }
 
 function namaKandidat(item) {

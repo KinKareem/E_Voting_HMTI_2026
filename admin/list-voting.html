@@ -31,12 +31,12 @@
         </header>
 
         <div class="filter-row">
+          <input type="text" class="search-input" id="search-input" placeholder="Cari NIM atau nama..." />
           <div class="filter-pills" id="filter-pills">
             <button class="filter-pill active" data-filter="semua">Semua</button>
             <button class="filter-pill" data-filter="sudah">Sudah Voting</button>
             <button class="filter-pill" data-filter="belum">Belum Voting</button>
           </div>
-          <input type="text" class="search-input" id="search-input" placeholder="Cari NIM atau nama..." />
         </div>
 
         <div id="voting-error" class="status-msg error hidden"></div>
@@ -46,6 +46,8 @@
             <div id="voting-content" class="empty-msg">Memuat data...</div>
           </div>
         </div>
+
+        <div id="voting-pagination" class="pagination-row"></div>
       </div>
     </main>
   </div>

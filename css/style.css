@@ -3282,3 +3282,48 @@ code {
   margin-top: 16px;
   text-align: center
 }
+
+/* ---------- Konfirmasi Pendaftaran: search & pagination ---------- */
+.page-size-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.page-size-field select {
+  padding: 7px 10px;
+  border: 1.5px solid transparent;
+  background: var(--paper);
+  border-radius: 10px;
+  font-family: var(--font);
+}
+
+.pagination-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pagination-info {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pagination-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pagination-page {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}

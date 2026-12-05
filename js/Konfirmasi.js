@@ -1,6 +1,7 @@
 /* =========================================================
    Konfirmasi.js
    Logic untuk admin/konfirmasi.html — menyetujui/menolak
+   + search (nama/NIM) dan pagination, keduanya server-side lewat Supabase
    ========================================================= */
 
 function showToast(type, message) {
@@ -55,38 +56,78 @@ function showToast(type, message) {
 
 const contentEl = document.getElementById("konfirmasi-content");
 const errorEl = document.getElementById("konfirmasi-error");
+const paginationEl = document.getElementById("konfirmasi-pagination");
+const searchInputEl = document.getElementById("konfirmasi-search");
+const pageSizeEl = document.getElementById("konfirmasi-page-size");
 
 let pendingList = [];
+
+// --- state search & pagination ---
+let searchTerm = "";
+let currentPage = 0; // 0-based
+let pageSize = pageSizeEl ? parseInt(pageSizeEl.value, 10) || 10 : 10;
+let searchDebounceTimer = null;
+
+// Buang karakter yang bisa mengacaukan sintaks filter PostgREST (, ( ) % _).
+// % dan _ sengaja ikut dibuang supaya user tidak bisa menyisipkan wildcard-nya sendiri;
+// wildcard untuk pencarian "mengandung teks ini" sudah kita tambahkan sendiri di bawah.
+function sanitizeSearchTerm(term) {
+  return term.replace(/[,()%_]/g, "").trim();
+}
 
 async function loadPending() {
   contentEl.className = "empty-msg";
   contentEl.textContent = "Memuat data...";
   errorEl.className = "status-msg error hidden";
 
-  const { data, error } = await sb
+  const from = currentPage * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = sb
     .from("tb_pengguna")
-    .select("*")
+    .select("*", { count: "exact" })
     .eq("role", "mahasiswa")
     .eq("status", "pending")
-    .not("email", "is", null) // abaikan baris yang belum punya akun (belum mendaftar)
-    .order("created_at", { ascending: true });
+    .not("email", "is", null); // abaikan baris yang belum punya akun (belum mendaftar)
+
+  const term = sanitizeSearchTerm(searchTerm);
+  if (term) {
+    query = query.or(`nama_lengkap.ilike.%${term}%,nim.ilike.%${term}%`);
+  }
+
+  const { data, error, count } = await query
+    .order("created_at", { ascending: true })
+    .range(from, to);
 
   if (error) {
     errorEl.textContent = error.message;
     errorEl.className = "status-msg error";
     contentEl.textContent = "";
+    paginationEl.innerHTML = "";
     showToast("error", "Data pendaftaran gagal dimuat.");
     return;
   }
 
   pendingList = data || [];
+  const totalCount = count || 0;
+
+  // Kalau halaman saat ini jadi kosong (misal setelah menyetujui/menolak
+  // satu-satunya item di halaman terakhir), mundur satu halaman otomatis.
+  if (pendingList.length === 0 && currentPage > 0 && totalCount > 0) {
+    currentPage -= 1;
+    return loadPending();
+  }
+
   renderTable();
+  renderPagination(from, totalCount);
 }
 
 function renderTable() {
   if (pendingList.length === 0) {
     contentEl.className = "empty-msg";
-    contentEl.textContent = "Tidak ada pendaftaran yang menunggu konfirmasi saat ini.";
+    contentEl.textContent = searchTerm.trim()
+      ? "Tidak ada pendaftaran yang cocok dengan pencarian."
+      : "Tidak ada pendaftaran yang menunggu konfirmasi saat ini.";
     return;
   }
 
@@ -162,6 +203,38 @@ function renderTable() {
   });
 }
 
+function renderPagination(from, totalCount) {
+  if (!paginationEl) return;
+
+  if (totalCount === 0) {
+    paginationEl.innerHTML = "";
+    return;
+  }
+
+  const to = Math.min(from + pageSize, totalCount);
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+
+  paginationEl.innerHTML = `
+    <p class="pagination-info">Menampilkan ${from + 1}&ndash;${to} dari ${totalCount} pendaftaran</p>
+    <div class="pagination-controls">
+      <button type="button" class="btn-outline" id="konfirmasi-prev" ${currentPage === 0 ? "disabled" : ""}>&larr; Sebelumnya</button>
+      <span class="pagination-page">Halaman ${currentPage + 1} dari ${totalPages}</span>
+      <button type="button" class="btn-outline" id="konfirmasi-next" ${currentPage >= totalPages - 1 ? "disabled" : ""}>Berikutnya &rarr;</button>
+    </div>
+  `;
+
+  const prevBtn = document.getElementById("konfirmasi-prev");
+  const nextBtn = document.getElementById("konfirmasi-next");
+  if (prevBtn) prevBtn.addEventListener("click", () => {
+    currentPage -= 1;
+    loadPending();
+  });
+  if (nextBtn) nextBtn.addEventListener("click", () => {
+    currentPage += 1;
+    loadPending();
+  });
+}
+
 async function handleDecision(id, decision) {
   const target = pendingList.find((p) => p.id === id);
   const buttons = document.querySelectorAll(`[data-id="${id}"]`);
@@ -188,15 +261,14 @@ async function handleDecision(id, decision) {
       if (errFile) ktmGagalDihapus = true;
     }
 
-    pendingList = pendingList.filter((p) => p.id !== id);
-    renderTable();
-
     const who = target ? `${target.nama_lengkap} (${target.nim})` : "Mahasiswa";
     if (ktmGagalDihapus) {
       showToast("info", `Pendaftaran ${who} ditolak dan akunnya dihapus, tetapi file KTM gagal dihapus. Hapus manual lewat Supabase Storage.`);
     } else {
       showToast("success", `Pendaftaran ${who} ditolak dan datanya dihapus.`);
     }
+
+    await loadPending();
     return;
   }
 
@@ -215,12 +287,10 @@ async function handleDecision(id, decision) {
     return;
   }
 
-
-  pendingList = pendingList.filter((p) => p.id !== id);
-  renderTable();
-
   const who = target ? `${target.nama_lengkap} (${target.nim})` : "Mahasiswa";
   showToast("success", `Pendaftaran ${who} disetujui.`);
+
+  await loadPending();
 }
 
 function formatDate(isoString) {
@@ -235,6 +305,26 @@ function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str ?? "";
   return div.innerHTML;
+}
+
+// --- listener search & page size ---
+if (searchInputEl) {
+  searchInputEl.addEventListener("input", () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+      searchTerm = searchInputEl.value;
+      currentPage = 0;
+      loadPending();
+    }, 350); // debounce supaya tidak query tiap ketikan huruf
+  });
+}
+
+if (pageSizeEl) {
+  pageSizeEl.addEventListener("change", () => {
+    pageSize = parseInt(pageSizeEl.value, 10) || 10;
+    currentPage = 0;
+    loadPending();
+  });
 }
 
 (window.adminReady || Promise.resolve(true)).then((ok) => {

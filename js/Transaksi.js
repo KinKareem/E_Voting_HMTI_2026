@@ -8,6 +8,11 @@
    Alamat keduanya dibaca dari kontrak (owner() dan relayer()).
    Saldo dibaca lewat RPC; riwayat dibaca lewat API Blockscout
    (BLOCKCHAIN.HISTORY_API_URL di Blockchainconfig.js).
+
+   Riwayat dari Blockscout memakai cursor pagination (next_page_params),
+   bukan offset biasa. Jadi tabel di layar dipaginasi dari data yang
+   sudah ter-cache di `history`; tombol "Berikutnya" baru memanggil
+   Blockscout kalau cache belum cukup untuk mengisi halaman berikutnya.
    ========================================================= */
 
 const els = {
@@ -15,7 +20,7 @@ const els = {
   status: document.getElementById("trx-status"),
   wallets: document.getElementById("trx-wallets"),
   content: document.getElementById("trx-content"),
-  more: document.getElementById("trx-more"),
+  pagination: document.getElementById("trx-pagination"),
   refresh: document.getElementById("trx-refresh"),
   filter: document.getElementById("trx-filter"),
 };
@@ -32,6 +37,11 @@ let currentFilter = "semua";
 let contractAddress = "";
 let runningRelayer = ""; // wallet relayer yang benar-benar berjalan (tb_status_relayer)
 let loading = false;
+
+// --- state pagination tabel transaksi ---
+let currentPage = 0; // 0-based
+let pageSize = 10;
+let loadingMore = false; // true selagi mengambil halaman berikutnya dari Blockscout
 
 // ---------------------------------------------------------
 // Bantuan tampilan
@@ -147,6 +157,7 @@ async function loadHistoryPage(address, reset) {
 async function loadAll() {
   if (loading) return;
   loading = true;
+  currentPage = 0; // muat ulang = kembali ke halaman pertama
   els.refresh.disabled = true;
   els.subtitle.textContent = "Memuat data blockchain...";
   hideStatus();
@@ -203,14 +214,17 @@ async function loadAll() {
   }
 }
 
-async function loadMore() {
-  els.more.disabled = true;
-  els.more.textContent = "Memuat...";
-  const targets = selectedAddresses().filter((a) => history[a.toLowerCase()] && history[a.toLowerCase()].next);
-  await Promise.all(targets.map((a) => loadHistoryPage(a, false)));
-  els.more.disabled = false;
-  els.more.textContent = "Muat transaksi lebih lama";
-  renderTable();
+// Ambil halaman tambahan dari Blockscout, untuk alamat yang sedang difilter dan masih
+// punya cursor "next", sampai cache cukup untuk mengisi targetPage (0-based) atau
+// sampai tidak ada lagi yang bisa diambil.
+async function ensureItemsForPage(targetPage) {
+  while (mergedItems().length <= targetPage * pageSize) {
+    const targets = selectedAddresses().filter(
+      (a) => history[a.toLowerCase()] && history[a.toLowerCase()].next
+    );
+    if (targets.length === 0) break; // tidak ada lagi data yang bisa diambil
+    await Promise.all(targets.map((a) => loadHistoryPage(a, false)));
+  }
 }
 
 // ---------------------------------------------------------
@@ -296,19 +310,25 @@ function walletBadges(tx) {
 }
 
 function renderTable() {
-  const items = mergedItems();
+  const allItems = mergedItems();
   const addrs = selectedAddresses();
   const errors = [...new Set(addrs.map((a) => history[a.toLowerCase()] && history[a.toLowerCase()].error).filter(Boolean))];
   if (errors.length) showStatus("error", `Riwayat gagal dimuat: ${errors[0]}`);
   else if (!loading) hideStatus();
 
-  const canMore = addrs.some((a) => history[a.toLowerCase()] && history[a.toLowerCase()].next);
-  els.more.classList.toggle("hidden", !canMore);
-
-  if (items.length === 0) {
+  if (allItems.length === 0) {
     els.content.innerHTML = `<div class="empty-msg">${errors.length ? "Riwayat tidak dapat ditampilkan." : "Belum ada transaksi."}</div>`;
+    renderPagination(0, 0, 0, 1, false);
     return;
   }
+
+  const totalCount = allItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  if (currentPage > totalPages - 1) currentPage = totalPages - 1;
+
+  const from = currentPage * pageSize;
+  const to = Math.min(from + pageSize, totalCount);
+  const items = allItems.slice(from, to);
 
   const monitored = [wallets.admin.address, wallets.relayer.address];
   const rows = items
@@ -351,6 +371,68 @@ function renderTable() {
       </thead>
       <tbody>${rows}</tbody>
     </table>`;
+
+  // Masih ada data lagi yang BISA diambil dari Blockscout untuk filter yang sedang aktif?
+  const canFetchMore = addrs.some((a) => history[a.toLowerCase()] && history[a.toLowerCase()].next);
+  renderPagination(from, to, totalCount, totalPages, canFetchMore);
+}
+
+function renderPagination(from, to, totalCount, totalPages, canFetchMore) {
+  if (!els.pagination) return;
+
+  if (totalCount === 0) {
+    els.pagination.innerHTML = "";
+    return;
+  }
+
+  const isLastLoadedPage = currentPage >= totalPages - 1;
+  const nextDisabled = isLastLoadedPage && !canFetchMore;
+
+  els.pagination.innerHTML = `
+    <div class="page-size-field">
+      <label for="trx-page-size">Tampilkan</label>
+      <select id="trx-page-size">
+        <option value="10" ${pageSize === 10 ? "selected" : ""}>10</option>
+        <option value="20" ${pageSize === 20 ? "selected" : ""}>20</option>
+        <option value="50" ${pageSize === 50 ? "selected" : ""}>50</option>
+      </select>
+      <span>per halaman &middot; ${from + 1}&ndash;${to} dari ${totalCount}${canFetchMore ? "+" : ""} transaksi</span>
+    </div>
+    <div class="pagination-controls">
+      <button type="button" class="btn-outline" id="trx-prev" ${currentPage === 0 ? "disabled" : ""}>&larr; Sebelumnya</button>
+      <span class="pagination-page">Halaman ${currentPage + 1} dari ${totalPages}${canFetchMore ? "+" : ""}</span>
+      <button type="button" class="btn-outline" id="trx-next" ${loadingMore ? "disabled" : nextDisabled ? "disabled" : ""}>
+        ${loadingMore ? "Memuat..." : "Berikutnya &rarr;"}
+      </button>
+    </div>
+  `;
+
+  const prevBtn = document.getElementById("trx-prev");
+  const nextBtn = document.getElementById("trx-next");
+  const pageSizeEl = document.getElementById("trx-page-size");
+
+  if (prevBtn) prevBtn.addEventListener("click", () => {
+    currentPage -= 1;
+    renderTable();
+  });
+
+  if (nextBtn) nextBtn.addEventListener("click", async () => {
+    const targetPage = currentPage + 1;
+    if (mergedItems().length <= targetPage * pageSize) {
+      loadingMore = true;
+      renderTable(); // tampilkan status "Memuat..." di tombol
+      await ensureItemsForPage(targetPage);
+      loadingMore = false;
+    }
+    currentPage = targetPage;
+    renderTable();
+  });
+
+  if (pageSizeEl) pageSizeEl.addEventListener("change", () => {
+    pageSize = parseInt(pageSizeEl.value, 10) || 10;
+    currentPage = 0;
+    renderTable();
+  });
 }
 
 function renderAll() {
@@ -365,11 +447,11 @@ els.filter.addEventListener("click", (e) => {
   const btn = e.target.closest(".filter-pill");
   if (!btn) return;
   currentFilter = btn.dataset.filter;
+  currentPage = 0;
   els.filter.querySelectorAll(".filter-pill").forEach((p) => p.classList.toggle("active", p === btn));
   if (wallets.admin.address) renderTable();
 });
 
-els.more.addEventListener("click", loadMore);
 els.refresh.addEventListener("click", loadAll);
 
 (window.adminReady || Promise.resolve(true)).then((ok) => {

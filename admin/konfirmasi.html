@@ -31,9 +31,25 @@
 
         <div id="konfirmasi-error" class="status-msg error hidden"></div>
 
+        <div class="filter-row">
+          <input type="text" id="konfirmasi-search" class="search-input" placeholder="Cari berdasarkan nama atau NIM..."
+            autocomplete="off" />
+          <div class="page-size-field">
+            <label for="konfirmasi-page-size">Tampilkan</label>
+            <select id="konfirmasi-page-size">
+              <option value="10" selected>10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+            </select>
+            <span>per halaman</span>
+          </div>
+        </div>
+
         <div class="table-card">
           <div id="konfirmasi-content" class="empty-msg">Memuat data...</div>
         </div>
+
+        <div id="konfirmasi-pagination" class="pagination-row"></div>
       </div>
     </main>
   </div>
