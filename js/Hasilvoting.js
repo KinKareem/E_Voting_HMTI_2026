@@ -17,6 +17,12 @@
    Sebelum tombol ditekan, panggung hanya berisi tanda "?" sehingga hasil
    tidak bocor ke penonton.
 
+   Selama sesi BERLANGSUNG, admin dapat membuka panel "Hitungan Sementara"
+   (perolehan tiap kandidat saat ini) lewat tombol Tampilkan/Sembunyikan.
+   Panel selalu tersembunyi saat halaman dibuka; angkanya baru dibaca dari
+   blockchain setelah tombol ditekan, dan dihapus dari halaman saat
+   disembunyikan. Hanya suara yang sudah dikirim relayer yang terhitung.
+
    Tampilan & animasi diatur di css/style.css (bagian HASIL VOTING).
    ========================================================= */
 
@@ -52,6 +58,11 @@ const el = {
   btnStart: document.getElementById("hv-start"),
   btnReplay: document.getElementById("hv-replay"),
   btnFs: document.getElementById("hv-fs"),
+  live: document.getElementById("hv-live"),
+  liveToggle: document.getElementById("hv-live-toggle"),
+  liveBody: document.getElementById("hv-live-body"),
+  liveList: document.getElementById("hv-live-list"),
+  liveMeta: document.getElementById("hv-live-meta"),
 };
 
 // State halaman
@@ -59,6 +70,8 @@ let hasil = null; // hasil yang sudah disusun (lihat susunHasil); null bila belu
 let sedangMain = false;
 let pollTimer = null;
 let sudahDisiapkan = false;
+let liveTampil = false; // hitungan sementara sedang ditampilkan? (selalu mulai tersembunyi)
+let liveSeq = 0; // penanda permintaan terbaru, agar jawaban basi tidak menimpa tampilan
 
 // =========================================================
 // PERHITUNGAN (murni, tanpa DOM)
@@ -282,7 +295,77 @@ function tampilkanKeadaan(data) {
     el.caption.textContent = "Hasil Pemilihan Ketua HMTI";
   }
   el.stage.classList.toggle("hidden", !hasil); // panggung hanya tampil bila hasil siap diperagakan
+  aturPanelLive(data.status === "berlangsung");
   updateKontrol();
+}
+
+// =========================================================
+// HITUNGAN SEMENTARA (khusus admin, hanya saat sesi berlangsung)
+// =========================================================
+// Panel hanya ada selama sesi berlangsung. Di luar itu panel hilang dan angkanya dihapus.
+function aturPanelLive(sesiBerlangsung) {
+  el.live.classList.toggle("hidden", !sesiBerlangsung);
+  if (!sesiBerlangsung && liveTampil) {
+    liveTampil = false;
+    sinkronPanelLive();
+  }
+}
+
+// Menyamakan tombol & isi panel dengan nilai liveTampil. Saat disembunyikan, angka DIHAPUS dari halaman.
+function sinkronPanelLive() {
+  el.liveToggle.textContent = liveTampil ? "Sembunyikan hitungan" : "Tampilkan hitungan";
+  el.liveToggle.setAttribute("aria-expanded", String(liveTampil));
+  el.liveBody.classList.toggle("hidden", !liveTampil);
+  if (!liveTampil) {
+    liveSeq++; // batalkan permintaan yang masih berjalan
+    el.liveList.replaceChildren();
+    el.liveMeta.textContent = "";
+  }
+}
+
+function buatBarisLive(item) {
+  const baris = buatEl("div", "hv-live-row");
+  const siapa = buatEl("div", "hv-live-who");
+  siapa.append(buatEl("span", "hv-live-no", formatNomor(item.nomor)), buatEl("span", "hv-live-name", namaKandidat(item)));
+  const jalur = buatEl("div", "hv-live-track");
+  const isi = buatEl("div", "hv-live-fill");
+  isi.style.width = `${item.persen}%`;
+  jalur.append(isi);
+  const nilai = buatEl("div", "hv-live-val");
+  nilai.append(buatEl("strong", "", String(item.suara)), document.createTextNode(` suara · ${formatPersen(item.persen)}`));
+  baris.append(siapa, jalur, nilai);
+  return baris;
+}
+
+async function muatHitunganSementara() {
+  const seq = ++liveSeq;
+  let r;
+  let kandidat;
+  try {
+    r = await readResults(getSessionContract());
+    const { data, error } = await sb
+      .from("tb_kandidat")
+      .select("nomor_paslon, nama_ketua")
+      .order("nomor_paslon", { ascending: true });
+    if (error) throw new Error(error.message);
+    kandidat = data;
+  } catch (e) {
+    if (seq !== liveSeq || !liveTampil) return;
+    const pesan = typeof describeChainError === "function" ? describeChainError(e).message : (e && e.message) || String(e);
+    el.liveMeta.textContent = `Gagal memuat hitungan sementara. ${pesan}`;
+    return;
+  }
+  if (seq !== liveSeq || !liveTampil) return; // disembunyikan atau digantikan permintaan lebih baru
+
+  const h = susunHasil(r.numbers, r.counts, kandidat);
+  const urutNomor = [...h.urut].sort((a, b) => a.nomor - b.nomor); // urut nomor, bukan peringkat
+  el.liveList.replaceChildren(...urutNomor.map(buatBarisLive));
+  const jam = new Date().toLocaleTimeString("id-ID", {
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Makassar",
+  }).replace(/:/g, ".");
+  el.liveMeta.textContent =
+    `Total ${h.total} suara tercatat di blockchain · diperbarui ${jam} WITA, otomatis tiap ${POLL_MS / 1000} detik. ` +
+    `Suara yang masih menunggu dikirim relayer belum ikut terhitung.`;
 }
 
 // =========================================================
@@ -465,6 +548,7 @@ async function muatDanTampilkan() {
   // Hasil yang sudah siap tidak diganti saat pemeriksaan ulang (hasil kontrak yang ditutup bersifat final)
   if (data.status === "siap" && hasil && sudahDisiapkan && el.stage.classList.contains("selesai")) return;
   tampilkanKeadaan(data);
+  if (data.status === "berlangsung" && liveTampil) muatHitunganSementara(); // segarkan hitungan yang sedang terbuka
 
   if (data.status === "siap" || data.status === "masalah") stopPoll();
   else startPoll();
@@ -479,6 +563,15 @@ function stopPoll() {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = null;
 }
+
+el.liveToggle.addEventListener("click", () => {
+  liveTampil = !liveTampil;
+  sinkronPanelLive();
+  if (liveTampil) {
+    el.liveMeta.textContent = "Memuat hitungan...";
+    muatHitunganSementara();
+  }
+});
 
 el.btnStart.addEventListener("click", mainkan);
 el.btnReplay.addEventListener("click", mainkan);

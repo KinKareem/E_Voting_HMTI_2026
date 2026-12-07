@@ -29,6 +29,25 @@
 
         <div id="hv-status" class="status-msg info hidden" role="status"></div>
 
+        <!-- Hitungan sementara selama sesi berlangsung. Khusus admin; tersembunyi sampai tombol ditekan. -->
+        <section class="hv-live hidden" id="hv-live" aria-label="Hitungan sementara, khusus admin">
+          <div class="hv-live-head">
+            <div>
+              <h2 class="hv-live-title">Hitungan Sementara</h2>
+              <p class="hv-live-note">
+                Khusus admin. Rahasiakan sampai sesi ditutup: jangan ditampilkan di proyektor atau dibagikan
+                ke kandidat maupun pemilih.
+              </p>
+            </div>
+            <button type="button" class="btn-outline hv-live-toggle" id="hv-live-toggle" aria-expanded="false"
+              aria-controls="hv-live-body">Tampilkan hitungan</button>
+          </div>
+          <div class="hv-live-body hidden" id="hv-live-body">
+            <div class="hv-live-list" id="hv-live-list"></div>
+            <p class="hv-live-meta" id="hv-live-meta" role="status"></p>
+          </div>
+        </section>
+
         <!-- Panggung peragaan hasil. Seluruh panggung ini yang tampil saat layar penuh. -->
         <section class="hv-stage hidden" id="hv-stage" aria-label="Peragaan hasil pemilihan">
           <button type="button" class="hv-replay hidden" id="hv-replay">Putar ulang</button>

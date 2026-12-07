@@ -176,11 +176,8 @@ function renderTable() {
   document.querySelectorAll("[data-action]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.dataset.action === "rejected") {
-        const nama = btn.dataset.nama || "mahasiswa ini";
-        const yakin = window.confirm(
-          `Tolak pendaftaran ${nama}?\n\nAkun, status pendaftaran, dan file KTM yang sudah diunggah akan DIHAPUS PERMANEN. Mahasiswa ini bisa mendaftar ulang dari awal.`
-        );
-        if (!yakin) return;
+        openRejectModal(btn.dataset.id);
+        return;
       }
       handleDecision(btn.dataset.id, btn.dataset.action);
     });
@@ -235,7 +232,7 @@ function renderPagination(from, totalCount) {
   });
 }
 
-async function handleDecision(id, decision) {
+async function handleDecision(id, decision, emailPayload = null) {
   const target = pendingList.find((p) => p.id === id);
   const buttons = document.querySelectorAll(`[data-id="${id}"]`);
   buttons.forEach((b) => (b.disabled = true));
@@ -244,12 +241,29 @@ async function handleDecision(id, decision) {
   // bukan cuma ubah status, supaya mahasiswa yang ditolak benar-benar bisa
   // mendaftar ulang dari nol dengan NIM yang sama.
   if (decision === "rejected") {
+    // Kirim email DULU sebelum akun dihapus. Kalau email gagal, pendaftaran
+    // tidak jadi ditolak, jadi admin bisa mencoba lagi.
+    if (emailPayload) {
+      const { data: mailRes, error: mailErr } = await sb.functions.invoke("kirim-email-tolak", {
+        body: { user_id: id, subject: emailPayload.subject, message: emailPayload.message },
+      });
+      if (mailErr || (mailRes && mailRes.error)) {
+        let detail = (mailRes && mailRes.error) || (mailErr && mailErr.message) || "tidak diketahui";
+        if (mailErr && mailErr.context && typeof mailErr.context.json === "function") {
+          try { detail = (await mailErr.context.json()).error || detail; } catch (_) { }
+        }
+        showToast("error", `Email gagal dikirim: ${detail}`);
+        buttons.forEach((b) => (b.disabled = false));
+        return false;
+      }
+    }
+
     const { error } = await sb.rpc("fn_admin_tolak_pendaftaran", { p_user_id: id });
 
     if (error) {
       showToast("error", `Gagal menolak pendaftaran: ${error.message}`);
       buttons.forEach((b) => (b.disabled = false));
-      return;
+      return false;
     }
 
     // Akun sudah terhapus. Sekarang hapus file KTM lewat Storage API (Supabase melarang
@@ -265,11 +279,11 @@ async function handleDecision(id, decision) {
     if (ktmGagalDihapus) {
       showToast("info", `Pendaftaran ${who} ditolak dan akunnya dihapus, tetapi file KTM gagal dihapus. Hapus manual lewat Supabase Storage.`);
     } else {
-      showToast("success", `Pendaftaran ${who} ditolak dan datanya dihapus.`);
+      showToast("success", `Pendaftaran ${who} ditolak${emailPayload ? ", email pemberitahuan terkirim," : ""} dan datanya dihapus.`);
     }
 
     await loadPending();
-    return;
+    return true;
   }
 
   const { data, error } = await sb
@@ -291,6 +305,123 @@ async function handleDecision(id, decision) {
   showToast("success", `Pendaftaran ${who} disetujui.`);
 
   await loadPending();
+}
+
+// --- popup tolak pendaftaran + tulis email ---
+function openRejectModal(id) {
+  const target = pendingList.find((p) => p.id === id);
+  if (!target) return;
+
+  const defaultSubject = "Pendaftaran Akun Anda Belum Dapat Disetujui";
+  const defaultMessage =
+    `Halo ${target.nama_lengkap},\n\n` +
+    `Mohon maaf, pendaftaran akun Anda belum dapat kami setujui karena:\n\n` +
+    `- [tulis alasan penolakan di sini]\n\n` +
+    `Silakan mendaftar ulang dengan data dan foto KTM yang sesuai.\n\n` +
+    `Terima kasih.`;
+
+  const overlay = document.createElement("div");
+  overlay.className = "modal-overlay";
+  overlay.innerHTML = `
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="reject-title">
+      <h2 class="modal-title" id="reject-title">Tolak Pendaftaran</h2>
+      <p class="modal-text">
+        <strong>${escapeHtml(target.nama_lengkap)}</strong> (${escapeHtml(target.nim)}).
+        Akun, status pendaftaran, dan file KTM akan <strong>dihapus permanen</strong>.
+        Mahasiswa ini bisa mendaftar ulang dari awal.
+      </p>
+
+      <div class="field">
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer">
+          <input type="checkbox" id="reject-send-email" checked style="width:auto" />
+          Kirim email pemberitahuan ke mahasiswa
+        </label>
+      </div>
+
+      <div id="reject-email-fields">
+        <div class="field">
+          <label>Kepada</label>
+          <input type="text" value="${escapeHtml(target.email)}" disabled />
+        </div>
+        <div class="field">
+          <label for="reject-subject">Subjek</label>
+          <input type="text" id="reject-subject" maxlength="150" />
+        </div>
+        <div class="field">
+          <label for="reject-message">Pesan <span class="field-hint">(tulis alasan penolakan)</span></label>
+          <textarea id="reject-message" rows="9" maxlength="3000"></textarea>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" id="reject-cancel">Batal</button>
+        <button type="button" class="btn-primary" id="reject-submit">Tolak &amp; Kirim Email</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  const $ = (sel) => overlay.querySelector(sel);
+  const sendEl = $("#reject-send-email");
+  const fieldsEl = $("#reject-email-fields");
+  const subjectEl = $("#reject-subject");
+  const messageEl = $("#reject-message");
+  const submitEl = $("#reject-submit");
+  const cancelEl = $("#reject-cancel");
+  subjectEl.value = defaultSubject;
+  messageEl.value = defaultMessage;
+
+  let busy = false;
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    overlay.remove();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape" && !busy) close();
+  };
+  document.addEventListener("keydown", onKey);
+
+  const syncLabel = () => {
+    fieldsEl.style.display = sendEl.checked ? "" : "none";
+    submitEl.textContent = sendEl.checked ? "Tolak & Kirim Email" : "Tolak Tanpa Email";
+  };
+  sendEl.addEventListener("change", syncLabel);
+  syncLabel();
+
+  cancelEl.addEventListener("click", () => { if (!busy) close(); });
+  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay && !busy) close(); });
+
+  submitEl.addEventListener("click", async () => {
+    let payload = null;
+    if (sendEl.checked) {
+      const subject = subjectEl.value.trim();
+      const message = messageEl.value.trim();
+      if (!subject || !message) {
+        showToast("error", "Subjek dan pesan email wajib diisi.");
+        return;
+      }
+      if (message.includes("[tulis alasan")) {
+        showToast("error", "Ganti bagian [tulis alasan penolakan di sini] dengan alasan yang sebenarnya.");
+        return;
+      }
+      payload = { subject, message };
+    }
+
+    busy = true;
+    submitEl.disabled = true;
+    cancelEl.disabled = true;
+    submitEl.textContent = "Memproses...";
+
+    const ok = await handleDecision(id, "rejected", payload);
+    busy = false;
+    if (ok) {
+      close();
+    } else {
+      submitEl.disabled = false;
+      cancelEl.disabled = false;
+      syncLabel();
+    }
+  });
 }
 
 function formatDate(isoString) {
