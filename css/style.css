@@ -157,6 +157,13 @@ h3 {
   color: #a39b95
 }
 
+.field-error {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8a1c14
+}
+
 .field input:focus,
 .field textarea:focus {
   outline: none;

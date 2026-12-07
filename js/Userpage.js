@@ -112,6 +112,87 @@ const registerClosed = document.getElementById("register-closed");
 // Form dikunci di sini; penegakan sebenarnya ada di database (fn_daftar_mahasiswa + trigger).
 let pendaftaranDibuka = true;
 
+// Field lain (selain NIM) yang ikut menentukan apakah tombol "Daftar" boleh aktif.
+const regNamaInput = document.getElementById("reg-nama");
+const regEmailInput = document.getElementById("reg-email");
+const regPasswordInput = document.getElementById("reg-password");
+const regConfirmPasswordInput = document.getElementById("reg-confirm-password");
+const regKtmInput = document.getElementById("reg-ktm");
+
+const POLA_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Menampilkan/menyembunyikan satu baris pesan error kecil di bawah field terkait
+// (elemen <p class="field-error" id="...-error"> di index.html).
+function setFieldError(errorElementId, message) {
+  const el = document.getElementById(errorElementId);
+  if (!el) return;
+  el.textContent = message || "";
+  el.classList.toggle("hidden", !message);
+}
+
+// Dijalankan setiap kali ada perubahan di salah satu field form Daftar, supaya
+// tombol otomatis abu-abu/nonaktif (lewat .btn-primary:disabled di style.css)
+// DAN pesan error per field langsung muncul — user tidak perlu klik dulu baru
+// tahu ada yang salah (format email, password terlalu pendek, konfirmasi tidak
+// cocok, file KTM salah tipe/kelebihan ukuran). Validasi di submit handler
+// tetap dipertahankan sebagai jaring pengaman kedua.
+// Pesan error hanya muncul kalau fieldnya SUDAH diisi (bukan langsung menuduh
+// field kosong sejak halaman dibuka) — itu kenapa tiap cek diawali `xxx.length > 0 &&` dst.
+function validasiFormRegister() {
+  if (!pendaftaranDibuka) {
+    registerSubmit.disabled = true;
+    return;
+  }
+
+  const nim = document.getElementById("reg-nim").value.trim();
+  const namaLengkap = regNamaInput.value.trim();
+  const email = regEmailInput.value.trim();
+  const password = regPasswordInput.value;
+  const confirmPassword = regConfirmPasswordInput.value;
+  const fileKtm = regKtmInput.files[0];
+
+  // --- Email ---
+  const emailValid = email.length > 0 && POLA_EMAIL.test(email);
+  setFieldError("reg-email-error", email.length > 0 && !emailValid ? "Format email tidak valid." : "");
+
+  // --- Password ---
+  const passwordValid = password.length >= 6;
+  setFieldError(
+    "reg-password-error",
+    password.length > 0 && !passwordValid ? "Password minimal 6 karakter." : ""
+  );
+
+  // --- Konfirmasi password ---
+  const confirmValid = confirmPassword.length > 0 && confirmPassword === password;
+  setFieldError(
+    "reg-confirm-password-error",
+    confirmPassword.length > 0 && confirmPassword !== password ? "Konfirmasi password tidak cocok." : ""
+  );
+
+  // --- File KTM ---
+  let ktmError = "";
+  if (fileKtm) {
+    if (fileKtm.type !== "application/pdf") {
+      ktmError = "File harus berformat PDF.";
+    } else if (fileKtm.size > MAKS_UKURAN_KTM) {
+      const ukuranKb = (fileKtm.size / 1024).toFixed(0);
+      ktmError = `Ukuran file ${ukuranKb}KB, melebihi batas maksimal 200KB.`;
+    }
+  }
+  setFieldError("reg-ktm-error", ktmError);
+
+  const valid =
+    /^[0-9]+$/.test(nim) &&
+    namaLengkap.length > 0 &&
+    emailValid &&
+    passwordValid &&
+    confirmValid &&
+    !!fileKtm &&
+    !ktmError;
+
+  registerSubmit.disabled = !valid;
+}
+
 async function perbaruiStatusPendaftaran() {
   const status = await Auth.cekPendaftaranDibuka();
   pendaftaranDibuka = status.dibuka === true;
@@ -122,8 +203,8 @@ async function perbaruiStatusPendaftaran() {
   registerForm.querySelectorAll("input").forEach((input) => {
     input.disabled = !pendaftaranDibuka;
   });
-  registerSubmit.disabled = !pendaftaranDibuka;
   registerSubmit.textContent = pendaftaranDibuka ? "Daftar" : "Pendaftaran Ditutup";
+  validasiFormRegister();
 }
 
 perbaruiStatusPendaftaran();
@@ -134,7 +215,14 @@ const regNimInput = document.getElementById("reg-nim");
 regNimInput.addEventListener("input", () => {
   const bersih = regNimInput.value.replace(/[^0-9]/g, "");
   if (bersih !== regNimInput.value) regNimInput.value = bersih;
+  validasiFormRegister();
 });
+
+// Validasi real-time untuk field lain di form Daftar.
+[regNamaInput, regEmailInput, regPasswordInput, regConfirmPasswordInput].forEach((input) => {
+  input.addEventListener("input", validasiFormRegister);
+});
+regKtmInput.addEventListener("change", validasiFormRegister);
 
 registerForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -175,7 +263,6 @@ registerForm.addEventListener("submit", async (e) => {
     console.error("Registrasi gagal:", err);
     result = { success: false, message: "Terjadi kesalahan: " + (err?.message || err) };
   } finally {
-    registerSubmit.disabled = false;
     registerSubmit.textContent = "Daftar";
   }
 
@@ -183,6 +270,7 @@ registerForm.addEventListener("submit", async (e) => {
 
   if (result.success) {
     registerForm.reset();
+    validasiFormRegister(); // form kosong lagi -> tombol kembali abu-abu sampai diisi ulang
     setTimeout(() => setAuthMode("login"), 1500);
   } else {
     // Mungkin gagal karena sesi baru saja dimulai: sinkronkan tampilan form.

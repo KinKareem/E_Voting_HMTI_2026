@@ -1252,3 +1252,195 @@ body {
   border-top-color: rgba(255, 255, 255, .35);
   text-shadow: 0 1px 2px rgba(139, 86, 16, .5)
 }
+
+/* =========================================================
+   KARTU KANDIDAT: efek kedalaman foto + balik kartu (pengalaman di belakang)
+   Foto berada DI LUAR .flip, jadi tidak ikut berputar saat kartu dibalik.
+   Sisi depan = visi + misi. Sisi belakang = pengalaman.
+   ========================================================= */
+#kandidat .flip {
+  flex: 1;
+  display: flex;
+  perspective: 1400px
+}
+
+#kandidat .flip-inner {
+  flex: 1;
+  display: grid;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform .75s cubic-bezier(.4, .1, .2, 1)
+}
+
+#kandidat .kandidat-card.is-flipped .flip-inner {
+  transform: rotateY(180deg)
+}
+
+/* dua sisi ditumpuk di sel grid yang sama, tinggi kartu = sisi yang tertinggi */
+#kandidat .face {
+  grid-area: 1 / 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden
+}
+
+/* foto: miring mengikuti kursor + bayangan bergeser = kesan melayang; klik = balik kartu.
+   z-index 2 membuatnya tetap di atas kartu putih yang sedang berputar. */
+#kandidat .kandidat-photo {
+  --mx: 0;
+  --my: 0;
+  --s: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  transform: perspective(900px) rotateX(calc(var(--my) * -9deg)) rotateY(calc(var(--mx) * 9deg)) scale(var(--s));
+  transition: transform .18s ease-out
+}
+
+#kandidat .kandidat-card:hover .kandidat-photo {
+  --s: 1.035
+}
+
+#kandidat .kandidat-photo img {
+  filter: drop-shadow(calc(var(--mx) * -12px) calc(14px + var(--my) * -8px) 14px rgba(70, 40, 20, .38));
+  transition: filter .18s ease-out
+}
+
+#kandidat .face-front .card-actions,
+#kandidat .face-back .card-actions {
+  display: grid;
+  gap: 10px
+}
+
+#kandidat .btn-flip {
+  width: 100%;
+  padding: 11px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+  transition: border-color .2s, background .2s
+}
+
+#kandidat .btn-flip:hover {
+  border-color: var(--amber);
+  background: rgba(226, 152, 58, .1)
+}
+
+/* ---------- sisi belakang (kartu putih: pengalaman) ---------- */
+/* padding atas sama dengan sisi depan supaya isi tidak tertutup foto yang menimpa kartu */
+#kandidat .face-back {
+  transform: rotateY(180deg);
+  padding: calc(12.8% + 22px) 22px 22px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 20px 40px -28px rgba(70, 40, 20, .45)
+}
+
+#kandidat .kb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px
+}
+
+#kandidat .kb-name {
+  font-size: 23px;
+  font-weight: 700;
+  margin: 2px 0 16px
+}
+
+#kandidat .kb-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--line)
+}
+
+#kandidat .kb-section h4 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 700
+}
+
+#kandidat .kb-empty {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted)
+}
+
+#kandidat .btn-flip-back {
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 99px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  transition: background .2s
+}
+
+#kandidat .btn-flip-back:hover {
+  background: rgba(226, 152, 58, .18)
+}
+
+/* ---------- pengalaman (timeline) ---------- */
+#kandidat .exp-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 16px;
+  border-left: 2px solid var(--amber);
+  text-align: left
+}
+
+#kandidat .exp-timeline li {
+  position: relative;
+  margin: 0 0 12px
+}
+
+#kandidat .exp-timeline li:last-child {
+  margin-bottom: 0
+}
+
+#kandidat .exp-timeline li::before {
+  content: "";
+  position: absolute;
+  left: -23px;
+  top: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 3px #fff
+}
+
+#kandidat .exp-timeline strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink)
+}
+
+#kandidat .exp-timeline span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted)
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #kandidat .flip-inner {
+    transition-duration: .01ms
+  }
+
+  #kandidat .kandidat-photo {
+    transform: none !important
+  }
+
+  #kandidat .kandidat-card:hover .kandidat-photo {
+    --s: 1
+  }
+}

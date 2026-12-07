@@ -6,6 +6,11 @@
    di-load lebih dulu (variabel global `sb`).
    ========================================================= */
 
+// Batas ukuran file KTM (PDF), harus sama dengan file_size_limit bucket
+// "ktm-mahasiswa" di schema.sql. Dipakai juga oleh Userpage.js untuk validasi
+// real-time (menonaktifkan tombol Daftar sebelum submit).
+const MAKS_UKURAN_KTM = 200 * 1024; // 200KB
+
 const Auth = {
 
   // Apakah pendaftaran mahasiswa baru sedang dibuka? Ditutup selama sesi voting berlangsung/menutup
@@ -47,7 +52,6 @@ const Auth = {
     if (fileKtm.type !== "application/pdf") {
       return { success: false, message: "File KTM harus berformat PDF." };
     }
-    const MAKS_UKURAN_KTM = 200 * 1024; // 200KB, harus sama dengan file_size_limit bucket di schema.sql
     if (fileKtm.size > MAKS_UKURAN_KTM) {
       return {
         success: false,

@@ -241,6 +241,7 @@ async function loadKandidat() {
   }
 
   el.kandidatGrid.innerHTML = kandidatList.map(kandidatCardHtml).join("");
+  bindTilt();
   updateVoteState();
   sejajarkanKartu();
   // Hitung ulang setelah font selesai dimuat, karena lebar teks (dan jumlah barisnya) bisa berubah.
@@ -299,6 +300,65 @@ function fotoUrl(path) {
   return sb.storage.from("foto-kandidat").getPublicUrl(path).data.publicUrl;
 }
 
+// Pengalaman kandidat diketik manual di sini (tidak dari database).
+// Kunci = nomor paslon. Setiap <li> = satu pengalaman:
+//   <strong> = judul, <span> = keterangan kecil di bawahnya (boleh dihapus).
+const PENGALAMAN_HTML = {
+  1: `
+    <li><strong>Kadiv IT HMTI 2026</strong></li>
+    <li><strong>Steering Committee Baksos 2026</strong></li>
+    <li><strong>Wakil Ketua BUILD IT 2026</strong></li>
+    <li><strong>Anggota Sie IT-DEV ITCC 2025 - 2026</strong></li>
+    <li><strong>Wakil Ketua II Technology Artisan 2026</strong></li>
+    <li><strong>Ketua Baksos TI 2025</strong></li>
+    <li><strong>Anggota Sie Publikasi dan Dokumentasi MUSMA Teknik 2025</strong></li>
+    <li><strong>Koordinator Cabor Futsal SPORTI 2025</strong></li>
+  `,
+  2: `
+    <li><strong>Wakil Ketua II HMTI 2026</strong></li>
+    <li><strong>Wakil Ketua MUSANG HMTI 2025</strong></li>
+    <li><strong>Ketua IT-ESEGA 2026</strong></li>
+    <li><strong>BLACK SQUAD Dies Natalis Teknik 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan MUSANG HMTI 2024</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan SPORTI 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan IT-Versary 17</strong></li>
+    <li><strong>Anggota Sie Keamanan, Perlengkapan, Transportasi PILMAPRES TI 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan PKM-TI 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan IT-ESEGA 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan BAKSOS TI 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan IT-Versary 18</strong></li>
+  `,
+  3: `
+    <li><strong>Kepala Divisi Himpunan Mahasiswa Teknologi Informasi (Divisi SKP)</strong></li>
+    <li><strong>Anggota Himpunan Mahasiswa Teknologi Informasi 2026 (Divisi SKP)</strong></li>
+    <li><strong>Ketua Panitia ITCC 2026</strong></li>
+    <li><strong>Koordinator Panitia ITCC 2025 (Sie Kesekretariatan)</strong></li>
+    <li><strong>Anggota Panitia ITCC 2024 (Sie Kesekretariatan)</strong></li>
+    <li><strong>Anggota Panitia SPORTI 2025 (Sie Kesekretariatan)</strong></li>
+    <li><strong>Anggota Panitia IT-Versary 17 (Sie Kesekretariatan)</strong></li>
+    <li><strong>Anggota Panitia Build IT 2025 (Sie Keamanan &amp; Perlengkapan)</strong></li>
+    <li><strong>Anggota Panitia Pemilihan Mahasiswa Berprestasi TI 2025 (Sie Kesekretariatan dan Humas)</strong></li>
+    <li><strong>Anggota Panitia PKM TI 2025 (Sie Kesekretariatan)</strong></li>
+    <li><strong>Anggota Panitia Techno Futsal Tournament 2026 (Sie Kesekretariatan)</strong></li>
+  `,
+  4: `
+    <li><strong>Kepala Bidang Sarana dan Prasarana HMTI 2026</strong></li>
+    <li><strong>Ketua MUSANG HMTI 2025</strong></li>
+    <li><strong>BLACK SQUAD Dies Natalis Teknik 2025</strong></li>
+    <li><strong>Koordinator Sie Keamanan dan Perlengkapan IT-Versary 18</strong></li>
+    <li><strong>Koordinator Sie Keamanan dan Perlengkapan IT-ESEGA 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan BKFT 60</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan ITCC 2024</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan MUSANG HMTI 2024</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan SPORTI 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan IT-Versary 17</strong></li>
+    <li><strong>Anggota Sie Keamanan, Perlengkapan, Transportasi PILMAPRES TI 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan PKM-TI 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan ITCC 2025</strong></li>
+    <li><strong>Anggota Sie Keamanan dan Perlengkapan BAKSOS TI 2025</strong></li>
+  `,
+};
+
 function kandidatCardHtml(k) {
   const nomor = formatNomor(k.nomor_paslon);
 
@@ -322,30 +382,64 @@ function kandidatCardHtml(k) {
        </div>`
     : "";
 
+  const pengalaman = (PENGALAMAN_HTML[k.nomor_paslon] || "").trim();
+  const pengalamanBody = pengalaman
+    ? `<ul class="exp-timeline">${pengalaman}</ul>`
+    : `<p class="kb-empty">Data pengalaman belum tersedia.</p>`;
+
+  const tombolPilih = `
+    <button type="button" class="btn-vote" data-id="${k.id}" data-nomor="${k.nomor_paslon}">
+      Pilih Kandidat ${nomor}
+    </button>`;
+
   return `
     <article class="kandidat-card">
-      <div class="kandidat-photo">
+      <!-- FOTO: di luar bagian yang membalik, jadi tetap diam saat kartu dibalik -->
+      <div class="kandidat-photo" title="Klik untuk membalik kartu">
         ${foto}
         <div class="kandidat-number" aria-label="Nomor paslon ${k.nomor_paslon}">${nomor}</div>
       </div>
-      <div class="kandidat-body">
-        <p class="kandidat-role">Calon Ketua</p>
-        <h3 class="kandidat-name">${escapeHtml(k.nama_ketua)}</h3>
 
-        <div class="kandidat-section">
-          <h4>Visi</h4>
-          <p>${escapeHtml(k.visi)}</p>
-        </div>
-        <div class="kandidat-section">
-          <h4>Misi</h4>
-          <ul>${misiItems}</ul>
-        </div>
-        ${catatan}
+      <div class="flip">
+        <div class="flip-inner">
 
-        <div class="card-actions">
-          <button type="button" class="btn-vote" data-id="${k.id}" data-nomor="${k.nomor_paslon}">
-            Pilih Kandidat ${nomor}
-          </button>
+          <!-- SISI DEPAN: visi & misi -->
+          <div class="face face-front kandidat-body">
+            <p class="kandidat-role">Calon Ketua</p>
+            <h3 class="kandidat-name">${escapeHtml(k.nama_ketua)}</h3>
+
+            <div class="kandidat-section">
+              <h4>Visi</h4>
+              <p>${escapeHtml(k.visi)}</p>
+            </div>
+            <div class="kandidat-section">
+              <h4>Misi</h4>
+              <ul>${misiItems}</ul>
+            </div>
+            ${catatan}
+
+            <div class="card-actions">
+              ${tombolPilih}
+              <button type="button" class="btn-flip">Lihat Pengalaman</button>
+            </div>
+          </div>
+
+          <!-- SISI BELAKANG: kartu putih berisi pengalaman -->
+          <div class="face face-back" inert aria-hidden="true">
+            <div class="kb-top">
+              <p class="kandidat-role">Pengalaman &middot; No. ${nomor}</p>
+              <button type="button" class="btn-flip-back">&#8634; Balik</button>
+            </div>
+            <h3 class="kb-name">${escapeHtml(k.nama_ketua)}</h3>
+            <div class="kb-section">
+              <h4>Pengalaman</h4>
+              ${pengalamanBody}
+            </div>
+            <div class="card-actions">
+              ${tombolPilih}
+            </div>
+          </div>
+
         </div>
       </div>
     </article>
@@ -366,6 +460,47 @@ el.kandidatGrid.addEventListener("click", (e) => {
   const kandidat = kandidatList.find((k) => k.id === btn.dataset.id);
   if (kandidat) openVoteModal(kandidat, btn);
 });
+
+// ---- Balik kartu (pengalaman di belakang) + efek kedalaman foto. Tidak menyentuh logika voting ----
+const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+function setFlip(card, flipped) {
+  const front = card.querySelector(".face-front");
+  const back = card.querySelector(".face-back");
+  card.classList.toggle("is-flipped", flipped);
+  front.inert = flipped;
+  back.inert = !flipped;
+  front.setAttribute("aria-hidden", String(flipped));
+  back.setAttribute("aria-hidden", String(!flipped));
+  const target = flipped ? back.querySelector(".btn-flip-back") : front.querySelector(".btn-flip");
+  if (target) target.focus({ preventScroll: true });
+}
+
+el.kandidatGrid.addEventListener("click", (e) => {
+  if (e.target.closest(".btn-vote")) return; // biarkan handler voting yang bekerja
+  const card = e.target.closest(".kandidat-card");
+  if (!card) return;
+  if (e.target.closest(".btn-flip-back")) setFlip(card, false);
+  else if (e.target.closest(".btn-flip") || e.target.closest(".kandidat-photo")) setFlip(card, true);
+});
+
+function bindTilt() {
+  if (!finePointer || prefersReducedMotion) return;
+  el.kandidatGrid.querySelectorAll(".kandidat-card").forEach((card) => {
+    const photo = card.querySelector(".kandidat-photo");
+    if (!photo) return;
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
+    card.addEventListener("pointermove", (e) => {
+      const r = photo.getBoundingClientRect();
+      photo.style.setProperty("--mx", clamp(((e.clientX - r.left) / r.width - 0.5) * 2).toFixed(3));
+      photo.style.setProperty("--my", clamp(((e.clientY - r.top) / r.height - 0.5) * 2).toFixed(3));
+    });
+    card.addEventListener("pointerleave", () => {
+      photo.style.setProperty("--mx", 0);
+      photo.style.setProperty("--my", 0);
+    });
+  });
+}
 
 // =========================================================
 // 4. POPUP KONFIRMASI VOTING
