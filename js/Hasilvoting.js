@@ -58,6 +58,9 @@ const el = {
   btnStart: document.getElementById("hv-start"),
   btnReplay: document.getElementById("hv-replay"),
   btnFs: document.getElementById("hv-fs"),
+  pub: document.getElementById("hv-publish"),
+  pubNote: document.getElementById("hv-publish-note"),
+  pubBtn: document.getElementById("hv-publish-btn"),
   live: document.getElementById("hv-live"),
   liveToggle: document.getElementById("hv-live-toggle"),
   liveBody: document.getElementById("hv-live-body"),
@@ -71,6 +74,8 @@ let sedangMain = false;
 let pollTimer = null;
 let sudahDisiapkan = false;
 let liveTampil = false; // hitungan sementara sedang ditampilkan? (selalu mulai tersembunyi)
+let hasilDibuka = false; // hasil sudah ditampilkan di halaman pemilih (tb_sesi_voting.hasil_dibuka)
+let pubSibuk = false; // sedang menyimpan perubahan publikasi
 let liveSeq = 0; // penanda permintaan terbaru, agar jawaban basi tidak menimpa tampilan
 
 // =========================================================
@@ -293,8 +298,10 @@ function tampilkanKeadaan(data) {
     setStatus("info", "");
     siapkanPanggung();
     el.caption.textContent = "Hasil Pemilihan Ketua HMTI";
+    muatStatusPublikasi();
   }
   el.stage.classList.toggle("hidden", !hasil); // panggung hanya tampil bila hasil siap diperagakan
+  aturPanelPublikasi();
   aturPanelLive(data.status === "berlangsung");
   updateKontrol();
 }
@@ -371,11 +378,38 @@ async function muatHitunganSementara() {
 // =========================================================
 // BUKA HASIL DI HALAMAN PEMILIH
 // =========================================================
-// Menandai di database bahwa hasil boleh tampil di landing (kolom tb_sesi_voting.hasil_dibuka).
-// Dipanggil setelah animasi pengumuman selesai.
-async function bukaHasilDiLanding() {
-  const { error } = await sb.from("tb_sesi_voting").update({ hasil_dibuka: true }).eq("id", 1);
-  if (error) showToastSafe(`Gagal membuka hasil di halaman pemilih: ${error.message}`);
+// Tombol 2: menandai di database bahwa hasil boleh tampil di landing (kolom tb_sesi_voting.hasil_dibuka).
+// Terpisah dari animasi (tombol 1): animasi hanya memeragakan di layar admin.
+async function muatStatusPublikasi() {
+  const { data, error } = await sb.from("tb_sesi_voting").select("hasil_dibuka").eq("id", 1).single();
+  if (!error && data) hasilDibuka = !!data.hasil_dibuka;
+  aturPanelPublikasi();
+}
+
+function aturPanelPublikasi() {
+  const siap = !!hasil && hasil.total > 0;
+  el.pub.classList.toggle("hidden", !siap);
+  if (!siap) return;
+  el.pub.classList.toggle("aktif", hasilDibuka);
+  el.pubBtn.textContent = hasilDibuka ? "Sembunyikan dari Halaman Pemilih" : "Tampilkan Hasil di Halaman Pemilih";
+  el.pubBtn.classList.toggle("sembunyi", hasilDibuka);
+  el.pubBtn.disabled = pubSibuk;
+  el.pubNote.textContent = hasilDibuka
+    ? "Hasil SUDAH tampil di halaman semua pemilih."
+    : "Hasil BELUM tampil di halaman pemilih. Animasi di atas hanya terlihat di layar admin.";
+}
+
+async function alihkanPublikasi() {
+  if (pubSibuk) return;
+  const target = !hasilDibuka;
+  if (target && !window.confirm("Hasil akan langsung tampil di halaman semua pemilih. Lanjutkan?")) return;
+  pubSibuk = true;
+  aturPanelPublikasi();
+  const { error } = await sb.from("tb_sesi_voting").update({ hasil_dibuka: target }).eq("id", 1);
+  pubSibuk = false;
+  if (error) showToastSafe(`Gagal mengubah tampilan hasil di halaman pemilih: ${error.message}`);
+  else hasilDibuka = target;
+  aturPanelPublikasi();
 }
 
 // =========================================================
@@ -503,7 +537,6 @@ async function mainkan() {
     await tunggu(T.pemenang);
     await umumkan();
     el.stage.classList.add("selesai");
-    await bukaHasilDiLanding(); // hasil baru muncul di landing setelah pengumuman selesai
   } finally {
     sedangMain = false;
     el.chart.classList.remove("tegang");
@@ -574,6 +607,7 @@ el.liveToggle.addEventListener("click", () => {
 });
 
 el.btnStart.addEventListener("click", mainkan);
+el.pubBtn.addEventListener("click", alihkanPublikasi);
 el.btnReplay.addEventListener("click", mainkan);
 if (document.fullscreenEnabled) {
   el.btnFs.classList.remove("hidden");

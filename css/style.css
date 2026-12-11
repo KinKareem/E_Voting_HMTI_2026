@@ -3478,3 +3478,64 @@ code {
     order: 3
   }
 }
+
+/* =========================================================
+   Kontrol publikasi hasil ke halaman pemilih (tombol 2)
+   ========================================================= */
+.hv-publish {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding: 18px 20px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--amber);
+  border-radius: 20px;
+  box-shadow: 0 20px 40px -34px rgba(70, 40, 20, .5)
+}
+
+.hv-publish.aktif {
+  border-left-color: #2f8f4e
+}
+
+.hv-publish-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600
+}
+
+.hv-publish-note {
+  margin: 4px 0 0;
+  max-width: 560px;
+  font-size: 13px;
+  color: #6b5a4e
+}
+
+.hv-publish-btn {
+  padding: 12px 22px;
+  font: 600 14px var(--font);
+  color: #2b1d12;
+  background: linear-gradient(180deg, #f7cf86, #deab57);
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform .15s ease, opacity .2s ease
+}
+
+.hv-publish-btn:hover:not(:disabled) {
+  transform: translateY(-1px)
+}
+
+.hv-publish-btn.sembunyi {
+  color: #4a3a30;
+  background: #f4f1ef;
+  border: 1px solid var(--line)
+}
+
+.hv-publish-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed
+}
